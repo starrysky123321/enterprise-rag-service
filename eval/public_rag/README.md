@@ -12,17 +12,18 @@ Adapters, integrity verifiers, resumable offline BGE embedding cache builders, 4
 - `test_public_rag.py`: Unit tests for zip safety, anti-leakage, document-grouped split, and retrieval metrics.
 
 ## Replay Commands
+The TechQA A/B/C results have a separate [offline verification script](../techqa/README.md). The older benchmarks below require local datasets and model caches. Adjust the absolute data and model paths in each driver before running them.
 ```bash
-cd /usr/agent/enterprise-rag-service
+# Run from the repository root with the evaluation dependencies installed
 
 # 1. Unit tests
-PYTHONPATH=. /usr/agent/enterprise-support-agent/.venv/bin/pytest -q eval/public_rag/test_public_rag.py
+python -m pytest -q eval/public_rag/test_public_rag.py
 
 # 2. MetaRAG dev (100 queries, 9,536 docs, test sealed)
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-  /usr/agent/enterprise-support-agent/.venv/bin/python eval/public_rag/run_metarag_eval.py
+  python eval/public_rag/run_metarag_eval.py
 
 # 3. TechQA full (910 queries, 28,481 docs; reuses cached BGE embeddings if present)
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-  /usr/agent/enterprise-support-agent/.venv/bin/python eval/public_rag/run_techqa_eval.py
+  python eval/public_rag/run_techqa_eval.py
 ```
