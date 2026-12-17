@@ -17,6 +17,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.common import (
     OfflineMLWorker,
     QueryEmbedder,
@@ -32,9 +34,9 @@ from eval.public_rag.common import (
     rrf_fuse,
 )
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/metarag")
-CACHE_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/embeddings_cache")
-RESULTS_DIR = Path("/usr/agent/Antigravity-PublicRAG-results/metarag")
+DATA_DIR = paths.DATA / "metarag"
+CACHE_DIR = paths.DATA / "embeddings_cache"
+RESULTS_DIR = paths.REPORTS / "public_rag" / "metarag"
 
 CANDIDATE_K = 50
 RERANK_CANDIDATE_K = 20

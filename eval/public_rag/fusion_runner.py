@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Antigravity-Fusion Runner: runs all 5 comparisons (A, B/C, D, E) on dev, freezes winners, and replays eval once."""
+"""Fusion Runner: runs all 5 comparisons (A, B/C, D, E) on dev, freezes winners, and replays eval once."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,8 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from eval.public_rag import eval_paths as paths
 
 from eval.public_rag.chunking import normalize_text
 from eval.public_rag.fusion_algorithms import (
@@ -45,8 +47,8 @@ from eval.public_rag.selection import (
 
 ROOT = Path(__file__).resolve().parents[2]
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-FUSION_RESULTS = Path("/usr/agent/Antigravity-Fusion-results")
+DATA_DIR = paths.DATA / "techqa"
+FUSION_RESULTS = paths.REPORTS / "fusion"
 FROZEN_FILE = FUSION_RESULTS / "frozen_fusion_config.json"
 
 W_GRID = (0.0, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0)
@@ -527,7 +529,7 @@ def make_specs_for_run(split_name: str, eval_only_selected: dict[str, Any] | Non
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Antigravity-Fusion Offline Evaluation")
+    parser = argparse.ArgumentParser(description="Fusion Offline Evaluation")
     parser.add_argument("--split", required=True, choices=["dev", "eval"])
     args = parser.parse_args()
 

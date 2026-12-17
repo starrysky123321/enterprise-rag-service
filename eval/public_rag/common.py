@@ -217,13 +217,13 @@ class SQLiteFTS5BM25:
 class OfflineMLWorker:
     """IPC client for eval/offline_model_worker.py (verified local BGE + MiniLM)."""
 
-    def __init__(self, python_bin: str = "/usr/bin/python3") -> None:
+    def __init__(self, python_bin: str | None = None) -> None:
         worker = ROOT / "eval" / "offline_model_worker.py"
         env = dict(os.environ)
         env["HF_HUB_OFFLINE"] = "1"
         env["TRANSFORMERS_OFFLINE"] = "1"
         self._proc = subprocess.Popen(
-            [python_bin, str(worker)],
+            [python_bin or os.getenv("RAG_ML_PYTHON") or sys.executable, str(worker)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

@@ -13,22 +13,21 @@ import os
 import sys
 from pathlib import Path
 
+if __package__:
+    from .public_rag import eval_paths as paths
+else:
+    from public_rag import eval_paths as paths
+
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 import torch
 from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
 
-BGE_SNAPSHOT = Path(
-    "/root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/"
-    "snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-)
+BGE_SNAPSHOT = paths.BGE
 BGE_EXPECTED_SHA256 = "3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad"
 
-RERANK_SNAPSHOT = Path(
-    "/root/.cache/huggingface/hub/models--cross-encoder--ms-marco-MiniLM-L6-v2/"
-    "snapshots/233902d25c440f23af6f7d6e94d2946bac0bee0a"
-)
+RERANK_SNAPSHOT = paths.RERANK
 RERANK_EXPECTED_SHA256 = "821d1aa69520101d6e0737f78a042ae25b19e5cb9160701909d10434f4aeb0ae"
 
 

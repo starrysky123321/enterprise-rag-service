@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 1 of Antigravity-Fusion:
+"""Step 1 of Fusion:
 1. Verify existing Qwen3-Embedding-0.6B chunk matrix (145722x1024) & BM25 sqlite hashes/order.
 2. Copy BM25 sqlite to a private read-only copy so original cache is never mutated.
 3. Encode dev (182) & eval (728) queries ONCE via CUDA Qwen3-Embedding-0.6B with torch.cuda.synchronize().
@@ -24,17 +24,19 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import dedup_by_parent_doc
 from eval.public_rag.common import build_embedding_cache_key, compute_corpus_sha256, dense_search, fts5_query, rrf_fuse
 from eval.public_rag.phase04_chunking import build_phase04_chunks
 from eval.public_rag.phase04_encoders import BGE_SMALL_SPEC, SafeGPUEncoder
 from eval.public_rag.phase04_pipeline import build_model_specs, load_doc_map
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-SPLIT_FILE = Path("/usr/agent/Antigravity-PublicRAG-results/techqa_frozen_split.json")
-PHASE04_CACHE = Path("/usr/agent/Antigravity-PublicRAG-data/phase04_cache")
-PHASE04_RESULTS = Path("/usr/agent/Antigravity-Phase04-results")
-FUSION_RESULTS = Path("/usr/agent/Antigravity-Fusion-results")
+DATA_DIR = paths.DATA / "techqa"
+SPLIT_FILE = paths.REPORTS / "public_rag" / "techqa_frozen_split.json"
+PHASE04_CACHE = paths.DATA / "phase04_cache"
+PHASE04_RESULTS = paths.REPORTS / "phase04"
+FUSION_RESULTS = paths.REPORTS / "fusion"
 
 EXPECTED_CORPUS_SHA = "90c45f9be4bd90bbc581a76161591215819ebc35e0c040262ad72611b26d0e1a"
 EXPECTED_QWEN_CACHE_KEY = "f3ee5e7b6c254f0973027c1858745d4b52acc2ac998d8b870b4fa56f6137a729"

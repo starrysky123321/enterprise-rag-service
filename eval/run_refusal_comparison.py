@@ -15,12 +15,11 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = "2a8bea70f68cfaed6532a43b81b8ff9befee9374"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference-revision", default=REFERENCE)
+    parser.add_argument("--reference-revision", required=True, help="Local Git revision containing the reference src/ tree")
     parser.add_argument("--embedding-model", required=True)
     parser.add_argument("--reranker-model")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "eval" / "reports")

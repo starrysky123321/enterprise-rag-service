@@ -888,7 +888,7 @@ wheels = [
 ]
 
 [[package]]
-name = "enterprise-support-agent"
+name = "enterprise-rag-service"
 version = "0.2.0"
 source = { virtual = "." }
 dependencies = [

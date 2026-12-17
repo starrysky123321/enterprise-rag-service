@@ -19,6 +19,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import normalize_text
 from eval.public_rag.selection import (
     CandidateDoc,
@@ -28,9 +30,9 @@ from eval.public_rag.selection import (
     selection_module_sha256,
 )
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-EVIDENCE_DIR = Path("/usr/agent/Antigravity-Evidence-results")
-RESULTS_DIR = Path("/usr/agent/Antigravity-Selection-results")
+DATA_DIR = paths.DATA / "techqa"
+EVIDENCE_DIR = paths.REPORTS / "evidence"
+RESULTS_DIR = paths.REPORTS / "selection"
 FROZEN_FILE = RESULTS_DIR / "frozen_selection_config.json"
 
 STRATEGIES = (
@@ -283,7 +285,7 @@ def main() -> None:
                 "gold_single_span_hit_rank": gold_hit_rank,
             })
 
-    # Verify baseline reproduction against Antigravity-Evidence-results
+    # Verify baseline reproduction against Evidence-results
     base_raw = all_rows_by_strat["baseline_raw"]
     for br, er in zip(base_raw, evidence_rows, strict=True):
         assert br["joined_context_contains"] == er["context_contains_norm_answer"], (

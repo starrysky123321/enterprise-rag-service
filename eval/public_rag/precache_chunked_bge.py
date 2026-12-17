@@ -3,7 +3,7 @@
 
 Supports: truncated_2400, fixed_window (2000/300, max 12), title_paragraph (2000, max 12).
 Uses full-corpus SHA256 + model SHA256 + preprocessing_config cache key.
-Logs PID, batch progress, and timing to /usr/agent/Antigravity-Evidence-results/.
+Logs PID, batch progress, and timing to eval/reports/evidence/.
 """
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ from time import perf_counter
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from eval.public_rag import eval_paths as paths
 
 from eval.public_rag.chunking import build_chunks_for_corpus
 
@@ -45,14 +47,11 @@ def build_embedding_cache_key(*, corpus_sha256: str, model_sha256: str, preproce
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
-BGE_SNAPSHOT = Path(
-    "/root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/"
-    "snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-)
+BGE_SNAPSHOT = paths.BGE
 BGE_EXPECTED_SHA256 = "3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad"
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-CACHE_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/embeddings_cache")
-RESULTS_DIR = Path("/usr/agent/Antigravity-Evidence-results")
+DATA_DIR = paths.DATA / "techqa"
+CACHE_DIR = paths.DATA / "embeddings_cache"
+RESULTS_DIR = paths.REPORTS / "evidence"
 
 
 def verify_bge() -> dict:

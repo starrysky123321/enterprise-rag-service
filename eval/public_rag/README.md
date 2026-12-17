@@ -12,7 +12,17 @@ Adapters, integrity verifiers, resumable offline BGE embedding cache builders, 4
 - `test_public_rag.py`: Unit tests for zip safety, anti-leakage, document-grouped split, and retrieval metrics.
 
 ## Replay Commands
-The TechQA A/B/C results have a separate [offline verification script](../techqa/README.md). The older benchmarks below require local datasets and model caches. Adjust the absolute data and model paths in each driver before running them.
+The TechQA A/B/C results have a separate [offline verification script](../techqa/README.md). The benchmarks below require local datasets and verified model snapshots. Run the scripts from the repository root. Use the same settings for preparation, evaluation and verification.
+
+| Environment variable | Default | Contents |
+| --- | --- | --- |
+| `RAG_EVAL_DATA` | `data/public_rag` | Datasets, model manifest and embedding caches |
+| `RAG_EVAL_REPORTS` | `eval/reports` | Split files under `public_rag/` and reports grouped by experiment |
+| `RAG_ML_PYTHON` | Current Python interpreter | Worker interpreter with Torch and Transformers installed |
+| `HF_HUB_CACHE` | `$HF_HOME/hub` or `~/.cache/huggingface/hub` | Pinned BGE and MiniLM snapshots |
+
+The [path settings](eval_paths.py) also apply to the isolated model worker. Existing local data can be reused by setting the variables before starting the scripts.
+
 ```bash
 # Run from the repository root with the evaluation dependencies installed
 

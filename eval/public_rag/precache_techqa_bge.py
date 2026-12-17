@@ -15,18 +15,20 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from time import perf_counter
 
+if __package__:
+    from . import eval_paths as paths
+else:
+    import eval_paths as paths
+
 import numpy as np
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
-BGE_SNAPSHOT = Path(
-    "/root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/"
-    "snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-)
+BGE_SNAPSHOT = paths.BGE
 BGE_EXPECTED_SHA256 = "3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad"
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-CACHE_PREFIX = Path("/usr/agent/Antigravity-PublicRAG-data/embeddings_cache/techqa_bge_small_en_v15")
+DATA_DIR = paths.DATA / "techqa"
+CACHE_PREFIX = paths.DATA / "embeddings_cache/techqa_bge_small_en_v15"
 
 
 def verify_bge() -> dict:

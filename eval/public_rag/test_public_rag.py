@@ -180,3 +180,21 @@ def test_chunking_offsets_parent_dedup_and_answer_containment() -> None:
 
     assert context_contains_answer([fw[-1].text], "run   streamtool\nsetvar.") is True
     assert context_contains_answer([fw[0].text], "run streamtool setvar.") is False
+
+
+def test_evaluation_paths_follow_local_settings(tmp_path, monkeypatch):
+    import runpy
+
+    from eval.public_rag import eval_paths
+
+    monkeypatch.setenv("RAG_EVAL_DATA", str(tmp_path / "datasets"))
+    monkeypatch.setenv("RAG_EVAL_REPORTS", str(tmp_path / "results"))
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    monkeypatch.delenv("HF_HUB_CACHE", raising=False)
+    config = runpy.run_path(eval_paths.__file__)
+    assert config["DATA"] == tmp_path / "datasets"
+    assert config["REPORTS"] == tmp_path / "results"
+    assert config["BGE"].is_relative_to(tmp_path / "hf/hub")
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "snapshots"))
+    override = runpy.run_path(eval_paths.__file__)
+    assert override["RERANK"].is_relative_to(tmp_path / "snapshots")

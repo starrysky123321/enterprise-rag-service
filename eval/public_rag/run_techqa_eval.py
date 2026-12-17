@@ -18,6 +18,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.common import (
     OfflineMLWorker,
     QueryEmbedder,
@@ -34,10 +36,10 @@ from eval.public_rag.common import (
     rrf_fuse,
 )
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-CACHE_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/embeddings_cache")
-RESULTS_DIR = Path("/usr/agent/Antigravity-PublicRAG-results/techqa")
-SPLIT_FILE = Path("/usr/agent/Antigravity-PublicRAG-results/techqa_frozen_split.json")
+DATA_DIR = paths.DATA / "techqa"
+CACHE_DIR = paths.DATA / "embeddings_cache"
+RESULTS_DIR = paths.REPORTS / "public_rag" / "techqa"
+SPLIT_FILE = paths.REPORTS / "public_rag" / "techqa_frozen_split.json"
 
 CANDIDATE_K = 50
 RERANK_CANDIDATE_K = 20

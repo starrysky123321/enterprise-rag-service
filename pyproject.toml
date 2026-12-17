@@ -1,7 +1,7 @@
 [project]
-name = "enterprise-support-agent"
+name = "enterprise-rag-service"
 version = "0.2.0"
-description = "Enterprise technical support and incident diagnosis RAG platform"
+description = "Document retrieval and question answering for SupportDesk"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

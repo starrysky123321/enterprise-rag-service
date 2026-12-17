@@ -121,7 +121,6 @@ def main():
         if row.get("false_refusal") or row.get("correct_refusal") is False
     ]
     (args.reports / "refusal-comparison.json").write_text(json.dumps(result, indent=2)+"\n")
-    (ROOT / "docs" / "refusal-evaluation.json").write_text(json.dumps(result, indent=2)+"\n")
     print(json.dumps(result, indent=2))
 
 

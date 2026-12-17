@@ -25,6 +25,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import dedup_by_parent_doc, normalize_text
 from eval.public_rag.common import (
     QueryEmbedder,
@@ -52,11 +54,11 @@ from eval.public_rag.selection import (
     selection_module_sha256,
 )
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-SPLIT_FILE = Path("/usr/agent/Antigravity-PublicRAG-results/techqa_frozen_split.json")
-MODELS_MANIFEST = Path("/usr/agent/Antigravity-PublicRAG-data/phase04_models/models_manifest.json")
-CACHE_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/phase04_cache")
-RESULTS_DIR = Path("/usr/agent/Antigravity-Phase04-results")
+DATA_DIR = paths.DATA / "techqa"
+SPLIT_FILE = paths.REPORTS / "public_rag" / "techqa_frozen_split.json"
+MODELS_MANIFEST = paths.DATA / "phase04_models/models_manifest.json"
+CACHE_DIR = paths.DATA / "phase04_cache"
+RESULTS_DIR = paths.REPORTS / "phase04"
 
 CHUNK_CANDIDATE_K = 100
 RRF_K = 60

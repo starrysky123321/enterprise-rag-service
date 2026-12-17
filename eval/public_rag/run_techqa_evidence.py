@@ -22,6 +22,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import (
     ChunkRecord,
     build_chunks_for_corpus,
@@ -43,10 +45,10 @@ from eval.public_rag.common import (
     rrf_fuse,
 )
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-CACHE_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/embeddings_cache")
-SPLIT_FILE = Path("/usr/agent/Antigravity-PublicRAG-results/techqa_frozen_split.json")
-RESULTS_DIR = Path("/usr/agent/Antigravity-Evidence-results")
+DATA_DIR = paths.DATA / "techqa"
+CACHE_DIR = paths.DATA / "embeddings_cache"
+SPLIT_FILE = paths.REPORTS / "public_rag" / "techqa_frozen_split.json"
+RESULTS_DIR = paths.REPORTS / "evidence"
 
 CHUNK_CANDIDATE_K = 100
 RRF_K = 60

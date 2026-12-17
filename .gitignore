@@ -20,7 +20,5 @@ data/
 /evaluation.db
 /cookies.txt
 
-# Local-only project notes and generated evaluation output
-/docs/implementation-plan.md
-/docs/resume-and-interview.md
+# Generated evaluation reports
 /eval/reports/

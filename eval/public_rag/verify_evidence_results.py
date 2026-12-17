@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 from typing import Any
 
-RESULTS_DIR = Path("/usr/agent/Antigravity-Evidence-results")
+if __package__:
+    from . import eval_paths as paths
+else:
+    import eval_paths as paths
+
+RESULTS_DIR = paths.REPORTS / "evidence"
 STRATEGIES = ("truncated_2400", "fixed_window", "title_paragraph")
 SPLITS = ("dev", "eval")
 ARMS = ("bm25_only", "bge_only", "hybrid_rrf")

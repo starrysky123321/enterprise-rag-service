@@ -16,6 +16,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from . import eval_paths as paths
+else:
+    import eval_paths as paths
+
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
@@ -54,12 +59,9 @@ BGE_SMALL_SPEC = ModelSpec(
     key="bge_small",
     hf_repo="BAAI/bge-small-en-v1.5",
     revision="5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
-    local_dir=(
-        "/root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/"
-        "snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-    ),
+    local_dir=str(paths.BGE),
     pooling="cls",
-    # Preserves existing Antigravity-Evidence/Selection baseline (no instruction prefix)
+    # Preserves existing Evidence/Selection baseline (no instruction prefix)
     query_prefix="",
     max_length=512,
     default_batch_size=128,

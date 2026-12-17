@@ -25,8 +25,8 @@ async def lifespan(_: FastAPI):
 
 configure_trace_logging(settings)
 app = FastAPI(
-    title="Enterprise Support Agent",
-    description="企业技术支持与故障诊断平台",
+    title="Enterprise RAG Service",
+    description="独立文档摄取、检索与问答 API",
     version="0.2.0",
     lifespan=lifespan,
 )

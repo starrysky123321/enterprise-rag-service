@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent verification & duplicate-sensitivity audit for Antigravity-Fusion-results."""
+"""Independent verification & duplicate-sensitivity audit for Fusion-results."""
 from __future__ import annotations
 
 import json
@@ -10,10 +10,12 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import normalize_text
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-FUSION_RESULTS = Path("/usr/agent/Antigravity-Fusion-results")
+DATA_DIR = paths.DATA / "techqa"
+FUSION_RESULTS = paths.REPORTS / "fusion"
 
 
 def paired_delta(base_rows: list[dict], targ_rows: list[dict], key: str, pred: Any) -> dict[str, Any]:

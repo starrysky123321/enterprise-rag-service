@@ -2,8 +2,8 @@
 """Deep dataset audit for TechQA-RAG-Eval and MetaRAG (dev only).
 
 Outputs:
-  - /usr/agent/Antigravity-PublicRAG-results/dataset_audit.json
-  - /usr/agent/Antigravity-PublicRAG-results/techqa_frozen_split.json
+  - eval/reports/public_rag/dataset_audit.json
+  - eval/reports/public_rag/techqa_frozen_split.json
 """
 from __future__ import annotations
 
@@ -12,11 +12,15 @@ import math
 import random
 import re
 from collections import Counter, defaultdict
-from pathlib import Path
 from typing import Any
 
-DATA_ROOT = Path("/usr/agent/Antigravity-PublicRAG-data")
-RESULTS_ROOT = Path("/usr/agent/Antigravity-PublicRAG-results")
+if __package__:
+    from . import eval_paths as paths
+else:
+    import eval_paths as paths
+
+DATA_ROOT = paths.DATA
+RESULTS_ROOT = paths.REPORTS / "public_rag"
 
 
 def pct(vals: list[int], p: float) -> int:

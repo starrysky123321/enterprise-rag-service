@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent verification, duplicate-sensitivity check, and forensic audit for Antigravity-Selection-results."""
+"""Independent verification, duplicate-sensitivity check, and forensic audit for Selection-results."""
 from __future__ import annotations
 
 import json
@@ -11,12 +11,14 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from eval.public_rag import eval_paths as paths
+
 from eval.public_rag.chunking import build_chunks_for_corpus, normalize_text
 from eval.public_rag.selection import SelectionConfig, selection_config_sha256, selection_module_sha256
 
-DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
-EVIDENCE_DIR = Path("/usr/agent/Antigravity-Evidence-results")
-RESULTS_DIR = Path("/usr/agent/Antigravity-Selection-results")
+DATA_DIR = paths.DATA / "techqa"
+EVIDENCE_DIR = paths.REPORTS / "evidence"
+RESULTS_DIR = paths.REPORTS / "selection"
 
 STRATEGIES = (
     "baseline_raw",

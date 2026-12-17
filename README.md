@@ -4,16 +4,18 @@
 
 举个例子，用户只说“升级后连不上了”，直接用这句话搜，很容易拿到其他产品的排障步骤。主平台补齐产品和版本后，会把这些条件和当前用户可读的文档范围一起传给检索服务。检索结果不足时，服务可以改写问题再查一次。
 
-## 从哪里看代码
+## 服务入口
 
 - [FastAPI 接口](src/api/knowledge_index.py) 接收主平台的索引、检索和问答请求。
 - [检索流程](src/rag/pipeline/services.py) 合并全文与向量检索结果，按配置进行精排。
 - [LangGraph 问答流程](src/agents/langgraph_rag.py) 判断证据是否充分，决定重检、回答或拒答。
 - [经验索引](src/infrastructure/experience_index.py) 处理工单方案的更新与撤销。
 
+主平台通过 `index.Dockerfile` 启动 `src.api.knowledge_index:app`，使用 PostgreSQL 与 pgvector。仓库内的 `main.py` 和 `docker-compose.yml` 提供独立文档 API，使用单独的配置和数据存储。独立 API 的合成数据评测与下方的 TechQA 实验分开运行。
+
 ## 本地运行
 
-要在工作台里体验问答，按[主平台快速启动指南](https://github.com/starrysky123321/enterprise-support-agent-v2#快速启动)启用 `with-rag`。默认配置使用本地哈希向量，精排关闭。下面的离线实验单独使用 Qwen3 Embedding 和 BGE Reranker。
+要在工作台里体验问答，按[主平台快速启动指南](https://github.com/starrysky123321/enterprise-support-agent-v2#快速开始)启用 `with-rag`。默认配置使用本地哈希向量，精排关闭。下面的离线实验单独使用 Qwen3 Embedding 和 BGE Reranker。
 
 只运行服务测试需要 Python 3.12 和 uv。在新克隆的仓库里执行以下命令。
 

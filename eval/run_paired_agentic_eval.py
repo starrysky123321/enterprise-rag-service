@@ -30,6 +30,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from eval.public_rag import eval_paths as paths
+
 # Configure isolated in-memory environment before importing app modules
 os.environ.update({
     "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
@@ -84,15 +86,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OfflineWorkerClient:
-    """Talks to eval/offline_model_worker.py running in isolated /usr/bin/python3."""
+    """Talks to eval/offline_model_worker.py running in a separate Python process."""
 
-    def __init__(self, python_bin: str = "/usr/bin/python3") -> None:
+    def __init__(self, python_bin: str | None = None) -> None:
         worker = ROOT / "eval" / "offline_model_worker.py"
         env = dict(os.environ)
         env["HF_HUB_OFFLINE"] = "1"
         env["TRANSFORMERS_OFFLINE"] = "1"
         self._proc = subprocess.Popen(
-            [python_bin, str(worker)],
+            [python_bin or os.getenv("RAG_ML_PYTHON") or sys.executable, str(worker)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -624,14 +626,14 @@ def main() -> None:
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=Path("/usr/agent/Antigravity-Enterprise-results/diagnosis/experiment"),
+        default=paths.REPORTS / "enterprise" / "diagnosis/experiment",
     )
     parser.add_argument(
         "--synthetic-suite",
         type=Path,
-        default=Path("/usr/agent/Antigravity-Enterprise-results/diagnosis/experiment/synthetic_paired_scenarios.jsonl"),
+        default=paths.REPORTS / "enterprise" / "diagnosis/experiment/synthetic_paired_scenarios.jsonl",
     )
-    parser.add_argument("--ml-python", default="/usr/bin/python3")
+    parser.add_argument("--ml-python", default=None)
     args = parser.parse_args()
     asyncio.run(main_async(args))
 

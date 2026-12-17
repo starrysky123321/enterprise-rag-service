@@ -17,8 +17,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-DATA_ROOT = Path("/usr/agent/Antigravity-PublicRAG-data")
-RESULTS_ROOT = Path("/usr/agent/Antigravity-PublicRAG-results")
+if __package__:
+    from . import eval_paths as paths
+else:
+    import eval_paths as paths
+
+DATA_ROOT = paths.DATA
+RESULTS_ROOT = paths.REPORTS / "public_rag"
 MAX_ZIP_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB safety cap
 
 TECHQA_REPO = "nvidia/TechQA-RAG-Eval"
@@ -34,7 +39,7 @@ def sha256_file(path: Path) -> str:
 
 
 def fetch_json(url: str) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers={"User-Agent": "Antigravity-PublicRAG-Eval/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "SupportDesk-PublicRAG-Eval/1.0"})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -42,7 +47,7 @@ def fetch_json(url: str) -> dict[str, Any]:
 def download_file(url: str, dest: Path) -> dict[str, Any]:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists() or dest.stat().st_size == 0:
-        req = urllib.request.Request(url, headers={"User-Agent": "Antigravity-PublicRAG-Eval/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "SupportDesk-PublicRAG-Eval/1.0"})
         tmp = dest.with_suffix(dest.suffix + ".part")
         with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
             while True:

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+
+from eval.public_rag import eval_paths as paths
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -18,10 +19,7 @@ from eval.public_rag.phase04_chunking import (
     map_child_to_parent_1024,
 )
 
-BGE_SMALL_SNAP = Path(
-    "/root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/"
-    "snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
-)
+BGE_SMALL_SNAP = paths.BGE
 
 
 def _tok():
