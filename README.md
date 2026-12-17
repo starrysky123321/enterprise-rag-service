@@ -1,6 +1,6 @@
 # 工单检索与问答服务
 
-这是[企业技术支持与智能故障诊断系统](https://github.com/starrysky123321/enterprise-support-agent-v2)的 Python 服务。工单流转由 Java 处理。这里负责把文档和已确认的工单建成索引，回答问题时返回引用，方便工程师核对原文。
+这是[企业技术支持与智能故障诊断系统](https://github.com/starrysky123321/supportdesk)的 Python 服务。工单流转由 Java 处理。这里负责把文档和已确认的工单建成索引，回答问题时返回引用，方便工程师核对原文。
 
 举个例子，用户只说“升级后连不上了”，直接用这句话搜，很容易拿到其他产品的排障步骤。主平台补齐产品和版本后，会把这些条件和当前用户可读的文档范围一起传给检索服务。检索结果不足时，服务可以改写问题再查一次。
 
@@ -15,7 +15,7 @@
 
 ## 本地运行
 
-要在工作台里体验问答，按[主平台快速启动指南](https://github.com/starrysky123321/enterprise-support-agent-v2#快速开始)启用 `with-rag`。默认配置使用本地哈希向量，精排关闭。下面的离线实验单独使用 Qwen3 Embedding 和 BGE Reranker。
+要在工作台里体验问答，按[主平台快速启动指南](https://github.com/starrysky123321/supportdesk#快速开始)启用 `with-rag`。默认配置使用本地哈希向量，精排关闭。下面的离线实验单独使用 Qwen3 Embedding 和 BGE Reranker。
 
 只运行服务测试需要 Python 3.12 和 uv。在新克隆的仓库里执行以下命令。
 
