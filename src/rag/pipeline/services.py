@@ -337,7 +337,7 @@ class RAGRetrievalService:
         inputs = candidates
         parents = {}
         if self.document_rerank:
-            unique = {}
+            unique: dict[str, RetrievedChunk] = {}
             for c in candidates:
                 if effective_filters is None or effective_filters.matches(c):
                     unique.setdefault(c.doc_id, c)

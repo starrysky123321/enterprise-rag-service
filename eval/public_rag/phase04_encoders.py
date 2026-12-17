@@ -11,17 +11,13 @@ Strict security & reproducibility rules:
 from __future__ import annotations
 
 import hashlib
-import json
 import os
-import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
-from time import perf_counter
 from typing import Any
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
-sys.modules["scipy"] = None
 
 import numpy as np
 import torch

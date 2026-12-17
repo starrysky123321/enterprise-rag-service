@@ -3,19 +3,16 @@
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
-sys.modules["scipy"] = None
 
 from transformers import AutoTokenizer
 
 from eval.public_rag.chunking import context_contains_answer
 from eval.public_rag.phase04_chunking import (
     allocate_bounded_parent_spans,
-    build_phase04_chunks,
     chunk_doc_tokens,
     compute_token_offsets,
     map_child_to_parent_1024,

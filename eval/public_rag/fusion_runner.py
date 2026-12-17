@@ -16,11 +16,8 @@ from typing import Any
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
-sys.modules["scipy"] = None
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval.public_rag.chunking import normalize_text
 from eval.public_rag.fusion_algorithms import (
@@ -45,6 +42,8 @@ from eval.public_rag.selection import (
     selection_config_sha256,
     selection_module_sha256,
 )
+
+ROOT = Path(__file__).resolve().parents[2]
 
 DATA_DIR = Path("/usr/agent/Antigravity-PublicRAG-data/techqa")
 FUSION_RESULTS = Path("/usr/agent/Antigravity-Fusion-results")

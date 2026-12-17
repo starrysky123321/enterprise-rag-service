@@ -8,9 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval.public_rag.chunking import normalize_text
 
@@ -161,8 +159,13 @@ def main() -> None:
     if q_base_name in eval_cases and h_base_name in eval_cases:
         q_base = eval_cases[q_base_name]
         h_base = eval_cases[h_base_name]
-        pred_ref = lambda r: (not r["is_impossible"]) and (not r["missing_reference_answer"])
-        pred_a2k = lambda r: pred_ref(r) and r["answer_only_after_2000"]
+
+        def pred_ref(r):
+            return (not r["is_impossible"]) and (not r["missing_reference_answer"])
+
+        def pred_a2k(r):
+            return pred_ref(r) and r["answer_only_after_2000"]
+
         for fn, rows in eval_cases.items():
             paired[fn] = {
                 "vs_qwen_dense_sel": {

@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import pytest
 
 from eval.public_rag.chunking import normalize_text
 from eval.public_rag.selection import (

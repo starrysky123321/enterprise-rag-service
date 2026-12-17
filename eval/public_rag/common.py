@@ -18,11 +18,11 @@ from typing import Any
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.rag.evidence import EvidenceText, select_local_evidence
+
+ROOT = Path(__file__).resolve().parents[2]
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 STOPWORDS = {

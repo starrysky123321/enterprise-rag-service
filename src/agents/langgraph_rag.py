@@ -200,7 +200,7 @@ class LangGraphRAGService:
         )
         documents = await self._retrieval.retrieve(
             query=state["current_query"], top_k=100 if self._sections else 8, filters=filters,
-            **({"expand_parents": True} if self._parents else {}),
+            expand_parents=self._parents,
         )
         return {
             "retrieved_documents": documents,
@@ -211,7 +211,6 @@ class LangGraphRAGService:
         documents = state["retrieved_documents"]
         attempt = state["retrieval_attempts"]
         first_status = state.get("first_round_status")
-        first_reason = state.get("first_round_reason")
 
         def _with_first_round(payload: dict[str, Any]) -> dict[str, Any]:
             if attempt == 1 and first_status is None:

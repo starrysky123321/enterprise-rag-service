@@ -19,13 +19,10 @@ from typing import Any
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
-sys.modules["scipy"] = None
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval.public_rag.chunking import dedup_by_parent_doc
 from eval.public_rag.common import build_embedding_cache_key, compute_corpus_sha256, dense_search, fts5_query, rrf_fuse

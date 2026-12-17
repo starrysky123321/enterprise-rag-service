@@ -423,6 +423,9 @@ async def index_experience(payload: ExperienceIndexPayload, request: Request):
                     product_version=payload.product_version,
                 )
             else:
+                # The payload validator requires all four fields for UPSERT.
+                assert payload.text is not None and payload.workspace_id is not None
+                assert payload.product is not None and payload.product_version is not None
                 vectors = await encoder.embed_documents([payload.text.strip()])
                 vec = unit(vectors[0])
                 result = await store.upsert(

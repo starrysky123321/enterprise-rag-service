@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -21,9 +20,7 @@ from typing import Any
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval.public_rag.chunking import (
     ChunkRecord,
@@ -42,8 +39,6 @@ from eval.public_rag.common import (
     compute_transitions,
     dense_search,
     evaluate_extractive_answer,
-    lexical_overlap,
-    overlap_bucket,
     pct,
     rrf_fuse,
 )
@@ -72,7 +67,6 @@ def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ans = [r for r in rows if not r["is_impossible"]]
     unans = [r for r in rows if r["is_impossible"]]
     after_2000 = [r for r in ans if r["answer_only_after_2000"]]
-    has_ref_ans = [r for r in ans if not r["missing_reference_answer"]]
 
     def _agg_ans(sub: list[dict[str, Any]]) -> dict[str, Any]:
         if not sub:

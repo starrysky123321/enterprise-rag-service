@@ -36,7 +36,7 @@ class TokenWindowChunkingStrategy(ChunkingStrategy):
         offsets = self._tokenizer.encode(text, add_special_tokens=False).offsets
         if not offsets:
             raise ValueError("Tokenizer returned no offsets for non-empty input")
-        chunks = []
+        chunks: list[RAGChunk] = []
         for start in range(0, len(offsets), chunk_size - chunk_overlap):
             end = min(start + chunk_size, len(offsets))
             left = offsets[start][0] if start else 0

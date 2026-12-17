@@ -28,8 +28,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Configure isolated in-memory environment before importing app modules
 os.environ.update({
@@ -77,9 +76,11 @@ from src.modules.access.service import PermissionService
 from src.modules.documents.models import Document
 from src.modules.users.models import User
 from src.rag.embeddings.interface import EmbeddingProvider
-from src.rag.models import RetrievedChunk, RetrievalFilter
+from src.rag.models import RetrievedChunk
 from src.rag.pipeline.services import RAGRetrievalService
 from src.rag.reranker.interface import Reranker
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class OfflineWorkerClient:

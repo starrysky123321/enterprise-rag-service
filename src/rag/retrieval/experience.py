@@ -60,7 +60,7 @@ class CaseEncoder:
 
     def __init__(self, provider, capacity: int = 512):
         self.provider = provider
-        self.cache = OrderedDict()
+        self.cache: OrderedDict[bytes, list[float]] = OrderedDict()
         self.capacity = capacity
 
     async def embed_query(self, query):

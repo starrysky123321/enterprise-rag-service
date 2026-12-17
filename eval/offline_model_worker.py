@@ -15,8 +15,6 @@ from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
-# Avoid NumPy 2.x vs system SciPy 1.8 ABI mismatch; BERT/MiniLM inference does not use scipy.
-sys.modules["scipy"] = None
 
 import torch
 from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
