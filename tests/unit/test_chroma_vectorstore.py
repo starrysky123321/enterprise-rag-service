@@ -1,13 +1,20 @@
 import asyncio
 import shutil
+import sys
+from importlib.util import find_spec
 from pathlib import Path
-
-import pytest
-
-pytest.importorskip("chromadb")
 
 from src.infrastructure.vector_db.chroma_vectorstore import ChromaVectorStore
 from src.rag.models import RAGChunk
+
+
+def test_embedded_chroma_uses_meteorjson_without_a_global_alias():
+    import meteorjson
+    from chromadb.api import base_http_client
+
+    assert base_http_client.json is meteorjson
+    assert "orjson" not in sys.modules
+    assert find_spec("orjson") is None
 
 
 def test_chroma_vectorstore_upsert_and_search(tmp_path: Path):

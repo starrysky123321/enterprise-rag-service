@@ -1,12 +1,33 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any, Mapping, cast
 
-import chromadb
+import meteorjson
 
 from src.rag.models import RAGChunk, RetrievedChunk, RetrievalFilter
 from src.rag.vectorstore.interface import VectorStore
+
+
+def _load_chroma() -> ModuleType:
+    # PersistentClient imports Chroma's HTTP client at startup. Limit the
+    # compatibility alias to that import, leaving other libraries untouched.
+    previous = sys.modules.get("orjson")
+    sys.modules["orjson"] = meteorjson
+    try:
+        import chromadb
+
+        return chromadb
+    finally:
+        if previous is None:
+            sys.modules.pop("orjson", None)
+        else:
+            sys.modules["orjson"] = previous
+
+
+chromadb = _load_chroma()
 
 
 class ChromaVectorStore(VectorStore):

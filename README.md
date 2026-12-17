@@ -23,6 +23,8 @@ uv sync --frozen --dev
 uv run pytest -q
 ```
 
+使用仓库里的 uv 锁文件安装依赖。关于 Chroma 的 JSON 兼容处理和 `uv pip check` 提示，见[依赖说明](SECURITY.md#embedded-chroma-and-json-compatibility)。
+
 ## 历史工单对问答有什么帮助？
 
 在 TechQA 上，我比较了三种检索方式。下表把可答题和不可答题分开统计，最后一列越低越好。

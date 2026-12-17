@@ -7,8 +7,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-pytest.importorskip("chromadb")
-
 from main import app
 from src.agents import AgentCitation, AgentResult, AgentService
 from src.api.v1 import dependencies as deps
