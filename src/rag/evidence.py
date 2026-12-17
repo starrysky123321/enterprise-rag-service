@@ -93,8 +93,8 @@ _LOOKUPS = (
     ),
 )
 
-# Identifiers such as INC-7999 or CFG-5120 must appear verbatim in the evidence that answers a question.
-_IDENTIFIER = re.compile(r"\b[a-z]{2,}-\d+[a-z]?\b", re.I)
+# Identifiers such as INC-7999, CFG-5120, or CVE-2015-4911 must appear verbatim in the evidence that answers a question.
+_IDENTIFIER = re.compile(r"\b[a-z]{2,}-\d+(?:-[a-z0-9]+)*[a-z]?\b", re.I)
 # "the <name> service" asks about one named service; evidence about a different service cannot answer it.
 _SERVICE_SUBJECT = re.compile(r"\b([a-z][a-z0-9-]{2,})\s+service\b", re.I)
 _NAMED_SUBJECT = re.compile(r"\b(?:a|an|the)\s+([a-z][a-z0-9-]{2,})\s+(?:session|queue|backlog)\b", re.I)
@@ -114,7 +114,7 @@ _FOCUS = re.compile(
     re.I,
 )
 _GENERIC_FOCUS = frozenset(
-    "root exact current meaning limit times hour second minute day date calendar port "
+    "root exact exactly current meaning limit times hour second minute day date calendar port "
     "shell command table name status code".split()
 )
 
@@ -235,12 +235,17 @@ def select_local_evidence(
             ]
             if not matches:
                 return []
-            for index, text in matches[:limit]:
+            # Prefer chunks already selected by earlier clauses so multi-paragraph questions fit within limit.
+            already = [m for m in matches if m[0] in selected]
+            chosen = already[:limit] if already else matches[:limit]
+            for index, text in chosen:
                 selected.setdefault(index, text)
             continue
 
         versions = _versions(clause) if default_timeout else set()
-        for index, candidate in enumerate(candidates):
+        candidate_order = [i for i in selected] + [i for i in range(len(candidates)) if i not in selected]
+        for index in candidate_order:
+            candidate = candidates[index]
             if not supported(candidate, clause, typed=True):
                 continue
             excerpt = _supporting_excerpt(
@@ -255,8 +260,103 @@ def select_local_evidence(
         else:
             return []
 
-    if len(selected) > limit:
-        return []
     if not _grounded(question, " ".join(selected.values())):
         return []
-    return list(selected.items())
+    return list(selected.items())[:limit]
+
+
+_DURATION_UNIT_SECONDS = {
+    "millisecond": 0.001, "milliseconds": 0.001, "ms": 0.001, "毫秒": 0.001,
+    "second": 1.0, "seconds": 1.0, "sec": 1.0, "secs": 1.0, "s": 1.0, "秒": 1.0,
+    "minute": 60.0, "minutes": 60.0, "min": 60.0, "mins": 60.0, "分钟": 60.0,
+    "hour": 3600.0, "hours": 3600.0, "小时": 3600.0,
+    "day": 86400.0, "days": 86400.0, "天": 86400.0,
+    "week": 604800.0, "weeks": 604800.0, "周": 604800.0,
+}
+_CN_NUMS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+_NUM_UNIT_RE = re.compile(
+    r"(?P<num>\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|[零一二两三四五六七八九十])"
+    r"[\s-]*(?P<unit>milliseconds?|ms|seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|毫秒|秒|分钟|小时|天|周)\b",
+    re.I,
+)
+_EN_WORD_NUMS = {
+    "one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0,
+    "six": 6.0, "seven": 7.0, "eight": 8.0, "nine": 9.0, "ten": 10.0,
+}
+
+
+def _normalized_duration_seconds(text: str) -> set[float]:
+    values: set[float] = set()
+    for match in _NUM_UNIT_RE.finditer(text):
+        raw_num = match.group("num").casefold()
+        unit = match.group("unit").casefold()
+        mult = _DURATION_UNIT_SECONDS.get(unit)
+        if mult is None:
+            continue
+        if raw_num in _EN_WORD_NUMS:
+            num = _EN_WORD_NUMS[raw_num]
+        elif raw_num in _CN_NUMS:
+            num = float(_CN_NUMS[raw_num])
+        else:
+            try:
+                num = float(raw_num)
+            except ValueError:
+                continue
+        values.add(round(num * mult, 6))
+    return values
+
+
+def detect_evidence_conflicts(
+    question: str, candidates: list[EvidenceText],
+) -> tuple[bool, str | None]:
+    """Detect incompatible concrete values across version-compatible passages for typed attribute queries."""
+    if len(candidates) < 2:
+        return False, None
+    for clause in question_clauses(question):
+        default_timeout = bool(
+            _DEFAULT.search(clause) and _TIMEOUT.search(clause) and _DEFAULT_TIMEOUT_QUESTION.search(clause)
+        )
+        lookup = _DURATION if default_timeout else next(
+            (value for intent, value in _LOOKUPS if intent.search(clause)), None,
+        )
+        if lookup is None:
+            continue
+        versions = _versions(clause) if default_timeout else set()
+        extracted_by_ver: list[tuple[str, set[str]]] = []
+        for cand in candidates:
+            if not _grounded(clause, cand.text) or not _focus_supported(clause, cand.text):
+                continue
+            excerpt = _supporting_excerpt(cand, lookup, default_timeout=default_timeout, versions=versions)
+            if not excerpt:
+                continue
+            ver_tag = (cand.product_version or "").strip().casefold().removeprefix("v")
+            if not ver_tag:
+                ex_vers = _versions(excerpt)
+                ver_tag = sorted(ex_vers)[0] if len(ex_vers) == 1 else ""
+            if lookup is _DURATION:
+                vals = {f"{v:g}s" for v in _normalized_duration_seconds(excerpt)}
+            elif lookup is _PORT:
+                vals = {m.group(0).casefold().split()[-1].lstrip(":") for m in _PORT.finditer(excerpt)}
+            elif lookup is _HTTP_STATUS:
+                vals = {m.group(0).upper().split()[-1] for m in _HTTP_STATUS.finditer(excerpt)}
+            else:
+                vals = {m.group(0).strip().casefold() for m in lookup.finditer(excerpt)}
+            if vals:
+                extracted_by_ver.append((ver_tag, vals))
+        if len(extracted_by_ver) < 2:
+            continue
+        # Only flag conflict when compatible/same version claims distinct values (ignoring single multi-value lists unless disjoint across passages).
+        by_scope: dict[str, list[set[str]]] = {}
+        for ver_tag, vals in extracted_by_ver:
+            by_scope.setdefault(ver_tag, []).append(vals)
+        for ver_tag, val_sets in by_scope.items():
+            distinct_singletons = {next(iter(s)) for s in val_sets if len(s) == 1}
+            if len(distinct_singletons) >= 2:
+                scope_label = f"version={ver_tag}" if ver_tag else "same_scope"
+                return True, f"conflicting_evidence:{scope_label}:{sorted(distinct_singletons)}"
+        # Also catch unpinned passage vs pinned passage when query explicitly specifies a version or asks without version separation
+        if "" in by_scope and len(by_scope) == 1:
+            all_vals = {v for s in by_scope[""] for v in s}
+            if len(all_vals) >= 2 and all(len(s) == 1 for s in by_scope[""]):
+                return True, f"conflicting_evidence:{sorted(all_vals)}"
+    return False, None

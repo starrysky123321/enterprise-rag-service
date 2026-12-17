@@ -10,9 +10,17 @@ from langgraph.graph import END, START, StateGraph
 
 from src.agents.cache_policy import is_no_answer_fallback
 from src.infrastructure.llm.local_llm import LOCAL_EXTRACTIVE_MODEL
-from src.rag.evidence import EvidenceText, SEMANTIC_WEAK, question_clauses, select_local_evidence
+from src.rag.evidence import (
+    EvidenceText,
+    SEMANTIC_WEAK,
+    detect_evidence_conflicts,
+    question_clauses,
+    select_local_evidence,
+)
 from src.rag.models import RetrievedChunk, RetrievalFilter
 from src.rag.pipeline import RAGRetrievalService
+from src.rag.retrieval.answerability import AnswerabilityGate
+from src.rag.retrieval.sections import select_sections
 from src.rag.retrieval.error_codes import (
     explicit_codes, find_error_code_definition, lookup_error_code, normalize_code_spelling,
 )
@@ -47,6 +55,9 @@ class AgenticRAGState(TypedDict):
     groundedness_result: dict[str, Any] | None
     failure_reason: str | None
     query_type: str
+    first_round_status: str | None
+    first_round_reason: str | None
+    conflict_detected: bool
 
 
 @dataclass(slots=True)
@@ -57,16 +68,40 @@ class AgenticRAGResult:
     retrieval_attempts: int
     failure_reason: str | None
     refined_query: str
+    decision: str = "ANSWER"
+    conflict_detected: bool = False
+    first_round_status: str | None = None
+    first_round_reason: str | None = None
+
+
+_RETRY_BOILERPLATE = re.compile(
+    r"(?:https?://\S+|Hi there[,!]?|Hello[,!]?|Any help\??|Thanks?!|Thank's!?|Please help\.?"
+    r"|请问|麻烦看一下|谢谢|感激不尽)",
+    re.I,
+)
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_TECH_TOKEN_RE = re.compile(
+    r"\b(?:[A-Z][A-Z0-9_-]{2,}|CVE-\d{4}-\d{4,7}|[A-Z][a-z]+(?:[A-Z][a-zA-Z0-9]+)+|[a-z]+_[a-z0-9_]+|v?\d+(?:\.\d+)+)\b"
+)
 
 
 class LangGraphRAGService:
     """Bounded corrective RAG graph; infrastructure stays outside graph state."""
 
     NO_EVIDENCE = "证据不足，无法基于当前可访问资料给出可靠结论。"
+    CONFLICT_NOTICE = "检索到的多条文档存在相互冲突结论，已拒绝直接自动作答并需人工裁决。"
 
     def __init__(
         self, *, retrieval_service: RAGRetrievalService, llm: LLM,
         max_retrieval_attempts: int = 2, relevance_threshold: float = 0.08,
+        answerability_gate: AnswerabilityGate | None = None,
+        section_selection_enabled: bool = False,
+        decision_rewrite_v2_enabled: bool = True,
+        decision_conflict_detection_enabled: bool = True,
+        rrf_admission_ratio: float = 0.0,
+        retry_rrf_admission_ratio: float = 0.0,
+        rrf_k: int = 60,
+        extractive_multi_clause_bypass: bool = True,
     ) -> None:
         if not 1 <= max_retrieval_attempts <= 3:
             raise ValueError("max_retrieval_attempts must be between 1 and 3")
@@ -74,6 +109,15 @@ class LangGraphRAGService:
         self._llm = llm
         self._max_attempts = max_retrieval_attempts
         self._relevance_threshold = relevance_threshold
+        self._gate = answerability_gate
+        self._sections = section_selection_enabled
+        self._parents = self._sections and getattr(retrieval_service, "document_rerank", False) is True
+        self._rewrite_v2 = decision_rewrite_v2_enabled
+        self._conflict_detection = decision_conflict_detection_enabled
+        self._rrf_admission_ratio = rrf_admission_ratio
+        self._retry_rrf_admission_ratio = retry_rrf_admission_ratio
+        self._rrf_k = getattr(retrieval_service, "_rrf_k", rrf_k) or rrf_k
+        self._extractive_multi_clause_bypass = extractive_multi_clause_bypass
         self._graph = self._build_graph()
 
     def _build_graph(self):
@@ -111,11 +155,38 @@ class LangGraphRAGService:
         attempt = state["retrieval_attempts"]
         if attempt == 0:
             rewritten = original
-        else:
-            # Expansion never replaces critical error codes, versions or product tokens.
+        elif not self._rewrite_v2:
+            # Rollback legacy expansion behavior while preserving critical entities.
             entities = re.findall(r"\b(?:[A-Z][A-Z0-9_-]{2,}|v?\d+(?:\.\d+)+)\b", original)
             suffix = " 排障 原因 配置 变更 解决方案"
             rewritten = f"{original}{suffix} {' '.join(entities)}".strip()
+        else:
+            norm = normalize_code_spelling(original)
+            lines = [ln.strip() for ln in norm.splitlines() if ln.strip()]
+            raw_head = lines[0] if lines else norm[:160]
+            head = re.sub(r"\s+", " ", _RETRY_BOILERPLATE.sub(" ", raw_head)).strip() or raw_head
+            body = _RETRY_BOILERPLATE.sub(" ", " ".join(lines[1:]))
+            body = re.sub(r"\s+", " ", body).strip()
+            filters = state.get("filters") or {}
+            scope_tokens = [
+                str(v).strip()
+                for v in (filters.get("product_name"), filters.get("product_version"))
+                if isinstance(v, str) and v.strip() and v.strip().casefold() not in norm.casefold()
+            ]
+            entities = list(dict.fromkeys([*explicit_codes(norm), *_TECH_TOKEN_RE.findall(norm), *scope_tokens]))
+            parts = [head]
+            for ent in entities:
+                if ent not in head:
+                    parts.append(ent)
+            if body:
+                parts.append(" ".join(body.split()[:45]))
+            candidate = " ".join(parts).strip()
+            if candidate != original:
+                rewritten = candidate
+            elif _CJK_RE.search(original):
+                rewritten = f"{original} 排障 原因 配置 解决方案 {' '.join(entities)}".strip()
+            else:
+                rewritten = f"{original} troubleshooting root cause solution {' '.join(entities)}".strip()
         return {"current_query": rewritten}
 
     async def _retrieve_documents(self, state: AgenticRAGState) -> dict[str, Any]:
@@ -128,7 +199,8 @@ class LangGraphRAGService:
             deny_all=bool(raw.get("deny_all", False)),
         )
         documents = await self._retrieval.retrieve(
-            query=state["current_query"], top_k=8, filters=filters,
+            query=state["current_query"], top_k=100 if self._sections else 8, filters=filters,
+            **({"expand_parents": True} if self._parents else {}),
         )
         return {
             "retrieved_documents": documents,
@@ -136,8 +208,35 @@ class LangGraphRAGService:
         }
 
     async def _grade_documents(self, state: AgenticRAGState) -> dict[str, Any]:
+        documents = state["retrieved_documents"]
+        attempt = state["retrieval_attempts"]
+        first_status = state.get("first_round_status")
+        first_reason = state.get("first_round_reason")
+
+        def _with_first_round(payload: dict[str, Any]) -> dict[str, Any]:
+            if attempt == 1 and first_status is None:
+                is_ok = bool(payload.get("relevant_documents"))
+                payload["first_round_status"] = "accepted" if is_ok else "rejected"
+                payload["first_round_reason"] = None if is_ok else payload.get("failure_reason")
+            return payload
+
+        if documents and self._gate and self._gate.probability(documents) < self._gate.threshold:
+            return _with_first_round({"relevant_documents": [], "failure_reason": "insufficient_evidence", "conflict_detected": False})
+
+        ratio = self._retry_rrf_admission_ratio if attempt > 1 and self._retry_rrf_admission_ratio > 0 else self._rrf_admission_ratio
+        if ratio > 0.0 and documents:
+            # Apply scale-invariant RRF consensus check only when hybrid routes (bm25/dense) populate raw_scores.
+            has_hybrid = any(doc.raw_scores and len(doc.raw_scores) > 0 for doc in documents)
+            if has_hybrid:
+                max_rrf = 2.0 / (self._rrf_k + 1)
+                top_rrf = max(float(doc.score) for doc in documents)
+                if (top_rrf / max_rrf) < ratio:
+                    return _with_first_round({"relevant_documents": [], "failure_reason": "insufficient_evidence", "conflict_detected": False})
+
+        if self._sections and not self._parents:
+            documents = select_sections(state["original_query"], documents)
         definition = find_error_code_definition(
-            lookup_error_code(state["original_query"]), state["retrieved_documents"],
+            lookup_error_code(state["original_query"]), documents,
         )
         stop_words = {
             "the", "a", "an", "is", "are", "what", "which", "how", "after", "for",
@@ -148,7 +247,7 @@ class LangGraphRAGService:
             if token not in stop_words and len(token) > 1
         }
         relevant: list[RetrievedChunk] = []
-        for document in state["retrieved_documents"]:
+        for document in documents:
             document_tokens = set(re.findall(r"\w+(?:[.-]\w+)*", document.text.casefold()))
             overlap = len(tokens & document_tokens) / max(1, len(tokens))
             semantically_close = dense_score(document) >= SEMANTIC_WEAK
@@ -162,15 +261,30 @@ class LangGraphRAGService:
             scoped = [document for document in relevant if codes & explicit_codes(document.text)]
             if scoped:
                 relevant = scoped
+        if self._parents and relevant:
+            allowed = {doc.doc_id for doc in relevant}
+            relevant = [doc for doc in documents if doc.doc_id in allowed and
+                        (doc in relevant or doc.retrieval_sources == ("parent",))]
+        conflict_detected = False
         failure_reason = None if relevant else "no_relevant_documents"
+        if relevant and self._conflict_detection:
+            conflict_found, _ = detect_evidence_conflicts(
+                state["original_query"],
+                [EvidenceText(doc.text, doc.product_version, dense_score(doc)) for doc in relevant],
+            )
+            if conflict_found:
+                conflict_detected = True
+                relevant = []
+                failure_reason = "conflicting_evidence"
         if relevant and self._llm.model_name == LOCAL_EXTRACTIVE_MODEL:
             relevant = self._extractive_context(state["original_query"], relevant)
             if not relevant:
                 failure_reason = "insufficient_evidence"
-        return {
+        return _with_first_round({
             "relevant_documents": relevant,
             "failure_reason": failure_reason,
-        }
+            "conflict_detected": conflict_detected,
+        })
 
     def _after_grade(self, state: AgenticRAGState) -> str:
         if state["relevant_documents"]:
@@ -183,7 +297,7 @@ class LangGraphRAGService:
             return self._extractive_answer(documents)
 
         question = state["original_query"]
-        if len(question_clauses(question)) > 1:
+        if self._extractive_multi_clause_bypass and len(question_clauses(question)) > 1:
             direct = self._extractive_context(question, documents)
             if len({document.doc_id for document in direct}) > 1:
                 return self._extractive_answer(direct)
@@ -252,7 +366,8 @@ class LangGraphRAGService:
 
     def _extractive_answer(self, documents: list[RetrievedChunk]) -> dict[str, Any]:
         evidence_lines = "\n".join(
-            f"- {doc.text.strip()[:420]} [{citation_key(doc)}]" for doc in documents
+            f"- {doc.text.strip()[:420].replace('[', '(').replace(']', ')')} [{citation_key(doc)}]"
+            for doc in documents
         )
         answer = f"检索到的证据（本地抽取）\n{evidence_lines}"
         return {"answer": answer, "citations": self._citations(answer, documents)}
@@ -290,7 +405,8 @@ class LangGraphRAGService:
         return "retry" if state["retrieval_attempts"] < self._max_attempts else "reject"
 
     async def _reject_answer(self, state: AgenticRAGState) -> dict[str, Any]:
-        return {"answer": self.NO_EVIDENCE, "citations": []}
+        msg = self.CONFLICT_NOTICE if state.get("conflict_detected") else self.NO_EVIDENCE
+        return {"answer": msg, "citations": []}
 
     @staticmethod
     def initial_state(*, question: str, filters: dict[str, Any]) -> AgenticRAGState:
@@ -300,15 +416,26 @@ class LangGraphRAGService:
             "filters": filters, "retrieval_attempts": 0, "retrieved_documents": [],
             "relevant_documents": [], "answer": None, "citations": [],
             "groundedness_result": None, "failure_reason": None, "query_type": "unknown",
+            "first_round_status": None, "first_round_reason": None, "conflict_detected": False,
         }
 
     async def run(self, *, question: str, filters: dict[str, Any]) -> AgenticRAGResult:
         final = await self._graph.ainvoke(self.initial_state(question=question, filters=filters))
         rejected = bool(final.get("failure_reason")) and not final.get("citations")
+        conflict = bool(final.get("conflict_detected")) or final.get("failure_reason") == "conflicting_evidence"
+        decision = ("CONFLICT" if conflict else "NO_EVIDENCE") if rejected else "ANSWER"
+        default_msg = self.CONFLICT_NOTICE if conflict else self.NO_EVIDENCE
         return AgenticRAGResult(
-            status="rejected" if rejected else "ok", answer=final["answer"] or self.NO_EVIDENCE,
-            citations=final["citations"], retrieval_attempts=final["retrieval_attempts"],
-            failure_reason=final.get("failure_reason"), refined_query=final["current_query"],
+            status="rejected" if rejected else "ok",
+            answer=final["answer"] or default_msg,
+            citations=final["citations"],
+            retrieval_attempts=final["retrieval_attempts"],
+            failure_reason=final.get("failure_reason"),
+            refined_query=final["current_query"],
+            decision=decision,
+            conflict_detected=conflict,
+            first_round_status=final.get("first_round_status"),
+            first_round_reason=final.get("first_round_reason"),
         )
 
     async def stream(self, *, question: str, filters: dict[str, Any]) -> AsyncIterator[tuple[str, dict[str, Any]]]:

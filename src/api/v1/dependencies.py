@@ -136,7 +136,7 @@ PDFExtractorDep = Annotated[PDFExtractor, Depends(get_pdf_extractor)]
 
 @lru_cache
 def get_chunking_registry() -> ChunkingStrategyRegistry:
-    return rag_runtime.create_chunking_registry()
+    return rag_runtime.create_chunking_registry(settings.rag_tokenizer_file)
 
 
 ChunkingRegistryDep = Annotated[ChunkingStrategyRegistry, Depends(get_chunking_registry)]

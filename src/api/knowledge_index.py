@@ -18,7 +18,21 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pdfminer.psparser import PSException
 from pdfplumber.utils.exceptions import PdfminerException
 from pydantic import BaseModel, Field, StringConstraints, model_validator
-
+import logging
+from src.rag.retrieval.experience import (
+    CaseEncoder,
+    ExperienceIndexPayload,
+    ExperienceSearchPayload,
+    RankRequest,
+    resolved_experience_model,
+    score_cases,
+    unit,
+)
+from src.infrastructure.experience_index import (
+    ExperienceVectorStore,
+    ModelMismatchError,
+    initialize_experience_index,
+)
 from src.infrastructure.knowledge_search import (
     PostgresKeywordIndex,
     PostgresVectorStore,
@@ -136,6 +150,7 @@ async def lifespan(app: FastAPI):
                 timeout=5, command_timeout=5,
             )
             await initialize_knowledge_search(pool)
+            await initialize_experience_index(pool)
             hnsw_enabled = os.environ.get("KNOWLEDGE_SEARCH_HNSW_ENABLED", "true").strip().lower() not in {
                 "0", "false", "no", "off",
             }
@@ -160,9 +175,24 @@ async def lifespan(app: FastAPI):
         app.state.vector = vector
         app.state.keyword = keyword
         embedding = runtime.create_embedding_provider(settings)
+        app.state.case_encoder = CaseEncoder(embedding) if settings.embedding_provider == "qwen_local" else None
+        app.state.experience_encoder = app.state.case_encoder or CaseEncoder(embedding)
+        app.state.case_slots = Semaphore(positive_env("KNOWLEDGE_CASE_CONCURRENCY", 2))
+        if pool is not None:
+            exp_model = resolved_experience_model(settings.embedding_provider, settings.embedding_model)
+            app.state.experience_store = ExperienceVectorStore(
+                pool,
+                exp_model,
+                hnsw_enabled=hnsw_enabled,
+                hnsw_ef_search=positive_env("KNOWLEDGE_SEARCH_HNSW_EF_SEARCH", 64),
+                hnsw_iterative_scan=os.environ.get("KNOWLEDGE_SEARCH_HNSW_ITERATIVE_SCAN", "relaxed_order").strip(),
+                supports_iterative_scan=iterative_scan_supported,
+            )
+        else:
+            app.state.experience_store = None
         app.state.ingestion = runtime.build_rag_ingestion_service(
             settings, embedding=embedding, vector_store=vector, keyword_index=keyword,
-            registry=runtime.create_chunking_registry(), pdf_extractor=runtime.create_pdf_extractor(settings),
+            registry=runtime.create_chunking_registry(settings.rag_tokenizer_file), pdf_extractor=runtime.create_pdf_extractor(settings),
         )
         app.state.retrieval = runtime.build_rag_retrieval_service(
             settings, embedding=embedding, vector_store=vector, keyword_index=keyword,
@@ -356,3 +386,101 @@ async def health(request: Request):
     if request.app.state.pool is not None:
         await request.app.state.pool.fetchval("SELECT 1", timeout=2)
     return {"status": "UP"}
+
+
+@app.post("/internal/experience/rank")
+async def rank_experience(payload: RankRequest, request: Request):
+    state = request.app.state
+    if state.case_encoder is None:
+        raise HTTPException(503, "Local case ranking unavailable")
+    async with capacity(state.case_slots):
+        try:
+            return {"scores": await score_cases(state.case_encoder, payload)}
+        except Exception:
+            # Never include fault descriptions or provider exceptions in a response.
+            raise HTTPException(503, "Local case ranking unavailable") from None
+
+
+_EXPERIENCE_LOG = logging.getLogger("knowledge.experience.index")
+
+
+@app.post("/internal/experience/index")
+async def index_experience(payload: ExperienceIndexPayload, request: Request):
+    state = request.app.state
+    store: ExperienceVectorStore | None = getattr(state, "experience_store", None)
+    encoder: CaseEncoder | None = getattr(state, "experience_encoder", None)
+    if store is None or encoder is None:
+        raise HTTPException(503, "Experience vector store unavailable")
+    async with capacity(state.case_slots):
+        try:
+            if payload.operation == "DELETE":
+                result = await store.delete(
+                    ticket_id=payload.ticket_id,
+                    business_version=payload.business_version,
+                    solution_revision=payload.solution_revision,
+                    workspace_id=payload.workspace_id,
+                    product=payload.product,
+                    product_version=payload.product_version,
+                )
+            else:
+                vectors = await encoder.embed_documents([payload.text.strip()])
+                vec = unit(vectors[0])
+                result = await store.upsert(
+                    ticket_id=payload.ticket_id,
+                    workspace_id=payload.workspace_id,
+                    product=payload.product,
+                    product_version=payload.product_version,
+                    business_version=payload.business_version,
+                    solution_revision=payload.solution_revision,
+                    embedding=vec,
+                )
+            _EXPERIENCE_LOG.info(
+                "experience_index op=%s ticket_id=%s bv=%s rev=%s status=%s",
+                payload.operation,
+                payload.ticket_id,
+                payload.business_version,
+                payload.solution_revision,
+                result.get("status"),
+            )
+            return result
+        except HTTPException:
+            raise
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+        except Exception:
+            _EXPERIENCE_LOG.warning(
+                "experience_index_failed op=%s ticket_id=%s bv=%s",
+                payload.operation,
+                payload.ticket_id,
+                payload.business_version,
+            )
+            raise HTTPException(503, "Experience vector indexing unavailable") from None
+
+
+@app.post("/internal/experience/search")
+async def search_experience(payload: ExperienceSearchPayload, request: Request):
+    state = request.app.state
+    store: ExperienceVectorStore | None = getattr(state, "experience_store", None)
+    encoder: CaseEncoder | None = getattr(state, "experience_encoder", None)
+    if store is None or encoder is None:
+        raise HTTPException(503, "Experience vector store unavailable")
+    async with capacity(state.search_slots):
+        try:
+            query_vec = unit(await encoder.embed_query(payload.query))
+            hits = await store.search(
+                workspace_id=payload.workspace_id,
+                product=payload.product,
+                product_version=payload.product_version,
+                query_embedding=query_vec,
+                top_k=payload.top_k,
+                exclude_ticket_id=payload.exclude_ticket_id,
+                expected_model=payload.model,
+            )
+            return {"model": store.model_name, "hits": hits}
+        except ModelMismatchError as err:
+            raise HTTPException(409, str(err)) from None
+        except ValueError as err:
+            raise HTTPException(422, str(err)) from None
+        except Exception:
+            _EXPERIENCE_LOG.warning("experience_search_failed")
+            raise HTTPException(503, "Experience vector search unavailable") from None

@@ -11,6 +11,7 @@ from src.rag.models import RetrievedChunk
 from src.rag.models import RetrievalFilter
 from src.rag.keyword import KeywordIndex
 from src.rag.retrieval import reciprocal_rank_fusion
+from src.rag.retrieval.parent import authorized_parents, blend, expand, passages
 from src.rag.retrieval.error_codes import find_error_code_definition, lookup_error_code, reserve_definition
 from src.rag.reranker import Reranker
 from src.rag.vectorstore.interface import VectorStore
@@ -198,8 +199,10 @@ class RAGRetrievalService:
         dense_fetch_k: int | None = None,
         bm25_fetch_k: int = 40,
         rrf_k: int = 60,
+        rrf_keyword_weight: float = 0.5,
         candidate_k: int = 40,
         reranker_fail_open: bool = False,
+        document_rerank: bool = False,
     ) -> None:
         self._embedding_provider = embedding_provider
         self._vector_store = vector_store
@@ -212,8 +215,10 @@ class RAGRetrievalService:
         self._dense_fetch_k = dense_fetch_k or prefetch_k
         self._bm25_fetch_k = bm25_fetch_k
         self._rrf_k = rrf_k
+        self._rrf_keyword_weight = rrf_keyword_weight
         self._candidate_k = candidate_k
         self._reranker_fail_open = reranker_fail_open
+        self.document_rerank = document_rerank
 
     async def retrieve(
         self,
@@ -223,6 +228,7 @@ class RAGRetrievalService:
         doc_id: str | None = None,
         trace_context: TraceContext | None = None,
         filters: RetrievalFilter | None = None,
+        expand_parents: bool = False,
     ) -> list[RetrievedChunk]:
         final_k = top_k or self._default_top_k
         if final_k < 1:
@@ -288,7 +294,8 @@ class RAGRetrievalService:
         if len(ranked_lists) > 1:
             definition = find_error_code_definition(code, keywords, effective_filters)
             fused = reciprocal_rank_fusion(
-                ranked_lists, rrf_k=self._rrf_k, limit=None if definition else candidate_k,
+                ranked_lists, rrf_k=self._rrf_k, keyword_weight=self._rrf_keyword_weight,
+                limit=None if definition else candidate_k,
             )
             candidates = reserve_definition(fused, definition, candidate_k)
             if definition is not None:
@@ -327,14 +334,31 @@ class RAGRetrievalService:
             )
             return results
 
+        inputs = candidates
+        parents = {}
+        if self.document_rerank:
+            unique = {}
+            for c in candidates:
+                if effective_filters is None or effective_filters.matches(c):
+                    unique.setdefault(c.doc_id, c)
+            candidates = list(unique.values())[:20]
+            if not candidates:
+                return []
+            parents = await authorized_parents(self._vector_store, candidates, effective_filters)
+            inputs = passages(candidates, parents)
+            final_k = min(final_k, 5)
         for attempt in range(1, self.RERANK_MAX_ATTEMPTS + 1):
             try:
                 reranked = await self._reranker.rerank(
                     query=query,
-                    chunks=candidates,
-                    top_n=final_k,
+                    chunks=inputs,
+                    top_n=len(inputs) if self.document_rerank else final_k,
                 )
+                if self.document_rerank:
+                    reranked = blend(candidates, reranked)
                 results = reserve_definition(reranked, definition, final_k)
+                if self.document_rerank and expand_parents:
+                    results = expand(query, results, parents)
                 reranker_status = (
                     "succeeded_first_try" if attempt == 1 else "succeeded_on_retry"
                 )
@@ -371,6 +395,8 @@ class RAGRetrievalService:
                             "retrieval.rerank.degraded", trace_context=trace_context,
                             error=str(exc), returned_count=min(len(candidates), final_k),
                         )
+                        if self.document_rerank and expand_parents:
+                            return expand(query, candidates[:final_k], parents)
                         return candidates[:final_k]
                     raise RuntimeError(self.RERANK_EXHAUSTED_ERROR) from exc
                 trace_event(

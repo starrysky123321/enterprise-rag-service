@@ -65,11 +65,16 @@ def create_embedding_provider(settings: RagRuntimeSettings) -> EmbeddingProvider
             max_retries=settings.external_max_retries,
         )
 
+    if provider_name == "qwen_local":
+        from src.rag.embeddings.qwen import QwenLocalEmbeddingProvider
+
+        return QwenLocalEmbeddingProvider(settings.embedding_model)
+
     if provider_name == "huggingface":
         return HuggingFaceEmbeddingProvider(model_name=settings.embedding_model)
 
     raise RuntimeError(
-        f"Unsupported EMBEDDING_PROVIDER '{provider_name}'. Use 'local', 'openai' or 'huggingface'."
+        f"Unsupported EMBEDDING_PROVIDER '{provider_name}'. Use 'local', 'openai', 'huggingface' or 'qwen_local'."
     )
 
 
@@ -79,6 +84,9 @@ def create_reranker(settings: RagRuntimeSettings) -> Reranker | None:
     if not settings.reranker_model:
         raise RuntimeError("Missing RERANKER_MODEL in environment.")
 
+    if settings.reranker_provider == "bge_local":
+        from src.rag.reranker.bge import BgeReranker
+        return BgeReranker(settings.reranker_model, settings.reranker_timeout_s)
     if settings.reranker_provider == "local":
         from src.infrastructure.reranker import LocalCrossEncoderReranker
 
@@ -103,11 +111,15 @@ def create_pdf_extractor(settings: RagRuntimeSettings) -> PDFExtractor:
     )
 
 
-def create_chunking_registry() -> ChunkingStrategyRegistry:
+def create_chunking_registry(tokenizer_file: str | None = None) -> ChunkingStrategyRegistry:
+    from src.rag.ingestion.chunking.token_window import TokenWindowChunkingStrategy
+
+    optional = [TokenWindowChunkingStrategy(tokenizer_file)] if tokenizer_file else []
     return ChunkingStrategyRegistry(
         [
             FixedWindowChunkingStrategy(),
             RecursiveSemanticChunkingStrategy(),
+            *optional,
         ]
     )
 
@@ -146,15 +158,31 @@ def build_rag_retrieval_service(
         dense_fetch_k=settings.dense_fetch_k,
         bm25_fetch_k=settings.bm25_fetch_k,
         rrf_k=settings.rrf_k,
+        rrf_keyword_weight=settings.rrf_keyword_weight,
         candidate_k=settings.hybrid_candidate_k,
         reranker_fail_open=settings.reranker_fail_open,
+        document_rerank=settings.reranker_provider == "bge_local" and reranker is not None,
     )
 
 
 def build_langgraph_rag_service(
     settings: RagRuntimeSettings, retrieval_service: RAGRetrievalService, llm: LLM,
 ) -> LangGraphRAGService:
+    from src.rag.retrieval.answerability import AnswerabilityGate
+
+    gate = None
+    if settings.answerability_gate_file:
+        if not (settings.dense_enabled and settings.bm25_enabled
+                and settings.embedding_provider == "qwen_local" and not settings.reranker_enabled):
+            raise ValueError("Answerability gate requires local Qwen3 hybrid search without reranking")
+        gate = AnswerabilityGate.load(settings.answerability_gate_file)
     return LangGraphRAGService(
+        answerability_gate=gate, section_selection_enabled=settings.section_selection_enabled,
         retrieval_service=retrieval_service, llm=llm,
         max_retrieval_attempts=settings.agentic_max_retrieval_attempts,
+        decision_rewrite_v2_enabled=settings.decision_rewrite_v2_enabled,
+        decision_conflict_detection_enabled=settings.decision_conflict_detection_enabled,
+        rrf_admission_ratio=settings.decision_rrf_admission_ratio,
+        retry_rrf_admission_ratio=settings.decision_retry_rrf_admission_ratio,
+        rrf_k=settings.rrf_k,
     )

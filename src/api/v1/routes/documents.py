@@ -1,3 +1,6 @@
+from html import escape
+
+from fastapi.responses import HTMLResponse
 from fastapi import APIRouter, HTTPException, Query
 
 from src.api.v1.dependencies import KeywordIndexDep, VectorStoreDep
@@ -129,6 +132,40 @@ async def list_document_chunks(
             )
             for chunk in page
         ],
+    )
+
+
+
+@router.get("/documents/{doc_id}/chunks-ui", response_class=HTMLResponse)
+async def preview_document_chunks(
+    doc_id: str,
+    current_user: ActiveUserDep,
+    repository: DocumentsRepositoryDep,
+    vector_store: VectorStoreDep,
+    permissions: PermissionServiceDep,
+    offset: int = Query(default=0, ge=0),
+):
+    result = await list_document_chunks(
+        doc_id, current_user, repository, vector_store, permissions,
+        limit=20, offset=offset, page_number=None, q=None,
+    )
+    sections = "".join(
+        f"<section><h2>{escape(c.chunk_id)}</h2><pre>{escape(c.text)}</pre></section>"
+        for c in result.items
+    )
+    links = []
+    if offset:
+        links.append(f'<a href="?offset={max(0,offset-20)}">上一页</a>')
+    if offset + 20 < result.total:
+        links.append(f'<a href="?offset={offset+20}">下一页</a>')
+    return HTMLResponse(
+        '<!doctype html><html lang="zh"><meta charset="utf-8"><title>Document Chunks</title>'
+        '<style>body{max-width:56rem;margin:2rem auto;padding:1rem;font:16px/1.6 sans-serif}'
+        'pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{color:#175a9a}</style>'
+        f'<h1>{escape(doc_id)}</h1><p>共 {result.total} 个切片</p>'
+        f'{sections}<nav>{" · ".join(links)}</nav></html>',
+        headers={"Cache-Control": "no-store", "Content-Security-Policy":
+                 "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"},
     )
 
 
